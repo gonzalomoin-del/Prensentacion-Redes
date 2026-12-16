@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Internet desde el Cielo — Globos y Drones Estratosféricos</title>
+  <style>
+    :root {
+      --bg-grad-1: #050914;
+      --bg-grad-2: #0c1736;
+      --bg-grad-3: #132c63;
+      --surface: rgba(13, 23, 48, 0.8);
+      --surface-solid: #0f1b38;
+      --surface-hover: rgba(24, 41, 82, 0.9);
+      --border: rgba(148, 180, 255, 0.22);
+      --border-strong: rgba(56, 189, 248, 0.5);
+      --text: #f1f5f9;
+      --text-muted: #cbd5e1;
+      --primary: #38bdf8;
+      --primary-glow: rgba(56, 189, 248, 0.25);
+      --accent: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      --radius: 18px;
+      --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Menlo, monospace;
+    }
+
+    html[data-theme="light"] {
+      --bg-grad-1: #e0f2fe;
+      --bg-grad-2: #f0f9ff;
+      --bg-grad-3: #dbeafe;
+      --surface: rgba(255, 255, 255, 0.88);
+      --surface-solid: #ffffff;
+      --surface-hover: rgba(241, 245, 249, 0.98);
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(2, 132, 199, 0.45);
+      --text: #0f172a;
+      --text-muted: #334155;
+      --primary: #0284c7;
+      --primary-glow: rgba(2, 132, 199, 0.16);
+      --accent: #059669;
+      --amber: #d97706;
+      --rose: #e11d48;
+      --shadow: 0 16px 40px rgba(15, 23, 42, 0.1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: linear-gradient(160deg, var(--bg-grad-1) 0%, var(--bg-grad-2) 55%, var(--bg-grad-3) 100%);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #sky-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .top-progress {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: rgba(148, 163, 184, 0.15);
+      z-index: 40;
+    }
+    .top-progress-fill {
+      height: 100%;
+      width: 11.11%;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 12px var(--primary);
+    }
+
+    .hud-top {
+      position: fixed;
+      top: 12px; left: 20px; right: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 30;
+      pointer-events: none;
+    }
+    .hud-top > * { pointer-events: auto; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+    }
+    .pill-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 8px var(--primary);
+    }
+
+    .hud-actions { display: flex; align-items: center; gap: 8px; }
+
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; backdrop-filter: blur(12px); transition: all 0.2s ease;
+    }
+    .icon-btn:hover { border-color: var(--border-strong); background: var(--surface-hover); transform: translateY(-1px); }
+
+    .deck { position: relative; z-index: 10; width: 100%; height: 100%; }
+
+    .slide {
+      position: absolute; inset: 0;
+      padding: 64px 28px 78px;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; visibility: hidden;
+      transform: translateY(16px) scale(0.985);
+      transition: opacity 0.4s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.4s;
+      overflow-y: auto;
+    }
+    .slide.active { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+    .slide-inner { width: 100%; max-width: 1120px; margin: auto; }
+
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--primary); margin-bottom: 8px;
+    }
+    h1 { font-size: clamp(2.1rem, 4.8vw, 3.7rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.025em; }
+    h2 { font-size: clamp(1.55rem, 3vw, 2.25rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 8px; }
+    h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
+
+    .lead { font-size: clamp(1rem, 1.45vw, 1.14rem); color: var(--text-muted); line-height: 1.55; max-width: 72ch; }
+    .gradient-text {
+      background: linear-gradient(120deg, var(--primary), var(--accent));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: var(--shadow);
+    }
+
+    .tip-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+    @media (max-width: 900px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .slide { padding: 62px 14px 82px; }
+      .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .hide-sm { display: none; }
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 20px; border-radius: 12px; font-size: 14px; font-weight: 700;
+      cursor: pointer; border: 1px solid transparent; transition: all 0.2s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #0ea5e9);
+      color: #041224; box-shadow: 0 8px 24px var(--primary-glow);
+    }
+    html[data-theme="light"] .btn-primary { color: #ffffff; }
+    .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.08); }
+    .btn-ghost { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn-ghost:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+
+    .hud-bottom {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px; padding: 7px 12px;
+      border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: var(--shadow); z-index: 30;
+    }
+    .nav-arrow {
+      width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+      background: transparent; color: var(--text); font-size: 16px; font-weight: 700;
+      cursor: pointer; display: grid; place-items: center; transition: all 0.2s ease;
+    }
+    .nav-arrow:hover:not(:disabled) { background: var(--primary); color: #041224; border-color: var(--primary); }
+    .nav-arrow:disabled { opacity: 0.35; cursor: not-allowed; }
+    .dots { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+    .dot {
+      width: 8px; height: 8px; border-radius: 999px; border: none;
+      background: var(--text-muted); opacity: 0.4; cursor: pointer; transition: all 0.25s ease;
+    }
+    .dot.active { width: 24px; background: var(--primary); opacity: 1; }
+
+    .cover-grid { display: grid; grid-template-columns: 1.2fr 0.9fr; gap: 28px; align-items: center; }
+    @media (max-width: 860px) {
+      .cover-grid { grid-template-columns: 1fr; text-align: center; }
+      .cover-actions, .cover-badges { justify-content: center; }
+    }
+    .cover-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .badge {
+      font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.32); color: var(--primary);
+    }
+    .cover-meta {
+      margin-top: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px; padding: 14px; border-radius: 14px;
+      background: rgba(148, 163, 184, 0.08); border: 1px solid var(--border); font-size: 12.5px;
+    }
+    .cover-meta label { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
+    .cover-meta span[contenteditable="true"] { outline: none; font-weight: 600; border-bottom: 1px dashed transparent; }
+    .cover-meta span[contenteditable="true"]:hover,
+    .cover-meta span[contenteditable="true"]:focus { border-bottom-color: var(--primary); }
+
+    .hero-visual { position: relative; display: flex; align-items: center; justify-content: center; }
+    .hero-svg { width: 100%; max-width: 420px; filter: drop-shadow(0 20px 35px rgba(0, 0, 0, 0.35)); }
+    .float-slow { animation: floatY 5s ease-in-out infinite; }
+    .float-drone { animation: floatDrone 6.5s ease-in-out infinite; }
+    .pulse-wave { animation: pulseWave 2.8s ease-out infinite; transform-origin: center; }
+    @keyframes floatY { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+    @keyframes floatDrone { 0%, 100% { transform: translate(0px, 0px); } 50% { transform: translate(8px, -7px); } }
+    @keyframes pulseWave { 0% { opacity: 0.85; transform: scale(0.95); } 100% { opacity: 0; transform: scale(1.22); } }
+
+    .index-card { cursor: pointer; transition: all 0.22s ease; position: relative; overflow: hidden; }
+    .index-card:hover { transform: translateY(-4px); border-color: var(--border-strong); background: var(--surface-hover); }
+    .index-num { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+    .index-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(52, 211, 153, 0.14); color: var(--accent); }
+
+    .atmo-layout { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 20px; align-items: stretch; }
+    @media (max-width: 860px) { .atmo-layout { grid-template-columns: 1fr; } }
+    .layer-stack { display: flex; flex-direction: column; gap: 10px; }
+    .layer-btn {
+      text-align: left; padding: 13px 16px; border-radius: 14px; border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06); color: var(--text); cursor: pointer;
+      transition: all 0.2s ease; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .layer-btn:hover { border-color: var(--border-strong); }
+    .layer-btn.selected { background: rgba(56, 189, 248, 0.16); border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+    .layer-alt { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+
+    .stat-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    .stat-box { padding: 12px; border-radius: 12px; background: rgba(148, 163, 184, 0.08); border: 1px solid var(--border); }
+    .stat-label { font-size: 11.5px; color: var(--text-muted); margin-bottom: 4px; }
+    .stat-val { font-family: var(--font-mono); font-size: 1.02rem; font-weight: 700; color: var(--text); }
+
+    .tab-bar {
+      display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 5px; border-radius: 12px;
+      background: rgba(148, 163, 184, 0.1); border: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 8px 16px; border-radius: 9px; border: none; background: transparent;
+      color: var(--text-muted); font-size: 13.5px; font-weight: 700; cursor: pointer; transition: all 0.2s ease;
+    }
+    .tab-btn.active { background: var(--primary); color: #041224; }
+    html[data-theme="light"] .tab-btn.active { color: #fff; }
+
+    .hotspot-list { display: flex; flex-direction: column; gap: 8px; }
+    .hotspot-item {
+      padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06); cursor: pointer; transition: all 0.2s ease;
+    }
+    .hotspot-item.active { border-color: var(--accent); background: rgba(52, 211, 153, 0.13); }
+    .hotspot-item strong { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .hotspot-item p { font-size: 13.5px; color: var(--text-muted); margin-top: 4px; line-height: 1.45; }
+
+    .app-card { cursor: pointer; transition: all 0.22s ease; display: flex; flex-direction: column; justify-content: space-between; }
+    .app-card:hover { transform: translateY(-3px); border-color: var(--border-strong); }
+    .app-card.active { border-color: var(--primary); background: rgba(56, 189, 248, 0.12); }
+    .app-icon {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 20px;
+      margin-bottom: 12px; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    .case-pill-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .case-pill {
+      padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s ease;
+    }
+    .case-pill.active { background: var(--primary); color: #041224; border-color: var(--primary); }
+    html[data-theme="light"] .case-pill.active { color: #fff; }
+
+    .sim-wrap { display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: stretch; }
+    @media (max-width: 900px) { .sim-wrap { grid-template-columns: 1fr; } }
+    .sim-canvas-box { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: #071127; min-height: 360px; }
+    #sim-canvas { width: 100%; height: 100%; min-height: 360px; display: block; cursor: crosshair; }
+    .sim-hint {
+      position: absolute; bottom: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; padding: 6px 10px; border-radius: 10px; background: rgba(5, 10, 24, 0.8); color: #e2e8f0; pointer-events: none;
+    }
+    .control-group { margin-bottom: 12px; }
+    .control-group label { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+    input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+    .seg-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .seg-btn {
+      padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border); background: rgba(148, 163, 184, 0.08);
+      color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .seg-btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--primary); color: var(--primary); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+
+    .quiz-opt {
+      width: 100%; text-align: left; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08); color: var(--text); font-size: 13.5px; font-weight: 600;
+      cursor: pointer; margin-top: 7px; transition: all 0.18s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--primary); }
+    .quiz-opt.correct { background: rgba(52, 211, 153, 0.22); border-color: var(--accent); color: var(--accent); }
+    .quiz-opt.wrong { background: rgba(251, 113, 133, 0.2); border-color: var(--rose); color: var(--rose); }
+
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px); z-index: 50;
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer-panel {
+      width: 100%; max-width: 820px; max-height: 85vh; overflow-y: auto; background: var(--surface-solid);
+      border: 1px solid var(--border); border-radius: 20px; padding: 24px; box-shadow: var(--shadow);
+    }
+
+    @media print {
+      body { overflow: visible; background: #fff; color: #000; }
+      #sky-canvas, .hud-top, .hud-bottom, .top-progress { display: none !important; }
+      .slide { position: relative !important; opacity: 1 !important; visibility: visible !important; transform: none !important; page-break-after: always; padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sky-canvas"></canvas>
+
+  <div class="top-progress">
+    <div id="progress-fill" class="top-progress-fill"></div>
+  </div>
+
+  <header class="hud-top">
+    <div class="pill">
+      <span class="pill-dot"></span>
+      <span id="hud-section">Portada</span>
+      <span style="color: var(--text-muted); font-family: var(--font-mono);" id="hud-counter">01 / 09</span>
+    </div>
+    <div class="hud-actions">
+      <button class="icon-btn" id="btn-overview" title="Ver todas las diapositivas">
+        ☰ <span class="hide-sm">Diapositivas</span>
+      </button>
+      <button class="icon-btn" id="btn-theme" title="Cambiar entre fondo oscuro y claro">
+        ☀️ <span class="hide-sm" id="theme-label">Modo Día</span>
+      </button>
+      <button class="icon-btn" id="btn-fullscreen" title="Pantalla completa (Tecla F)">
+        ⛶ <span class="hide-sm">Presentar</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="deck" id="deck">
+
+    <!-- SLIDE 1: PORTADA -->
+    <section class="slide active" data-title="Portada" data-section="Portada">
+      <div class="slide-inner cover-grid">
+        <div>
+          <div class="cover-badges">
+            <span class="badge">🎈 Globos Aerostáticos</span>
+            <span class="badge">✈️ Drones Solares</span>
+            <span class="badge">📶 Internet sin Cables</span>
+          </div>
+          <h1>Internet desde el <span class="gradient-text">Cielo</span></h1>
+          <p class="lead" style="margin-top: 14px;">
+            ¿Te imaginas tener cobertura en el móvil en medio de la montaña, el mar o después de un huracán gracias a <strong>antenas flotantes</strong> a 20 kilómetros de altura? Así funciona esta tecnología explicada paso a paso.
+          </p>
+
+          <div class="cover-actions" style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px;">
+            <button class="btn btn-primary" onclick="goToSlide(1)">
+              Empezar presentación →
+            </button>
+            <button class="btn btn-ghost" onclick="goToSlide(6)">
+              Ir directo al juego/simulador 🎮
+            </button>
+          </div>
+
+          <div class="cover-meta" title="Haz clic para escribir tu nombre antes de exponer">
+            <div>
+              <label>Estudiante</label>
+              <span contenteditable="true">Tu Nombre Aquí</span>
+            </div>
+            <div>
+              <label>Asignatura</label>
+              <span contenteditable="true">Tecnología</span>
+            </div>
+            <div>
+              <label>Fecha</label>
+              <span contenteditable="true" id="today-date">2026</span>
+            </div>
+          </div>
+          <p style="font-size: 12px; color: var(--text-muted); margin-top: 8px;">
+            ✏️ Haz clic en <em>Tu Nombre Aquí</em> o <em>Tecnología</em> para editar tus datos antes de presentar.
+          </p>
+        </div>
+
+        <div class="hero-visual">
+          <svg class="hero-svg" viewBox="0 0 420 400" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Ilustración de globo aerostático y dron solar enviando señal a la Tierra">
+            <path d="M20 355 Q210 295 400 355" stroke="url(#earthGrad)" stroke-width="4" stroke-linecap="round"/>
+            <path d="M20 355 Q210 295 400 355 L400 400 L20 400 Z" fill="url(#earthFill)" opacity="0.35"/>
+
+            <circle cx="145" cy="145" r="46" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="5 5" class="pulse-wave"/>
+            <circle cx="145" cy="145" r="78" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 6" class="pulse-wave" style="animation-delay: 1s;"/>
+
+            <line x1="165" y1="158" x2="292" y2="145" stroke="#34d399" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="192" y="136" fill="#34d399" font-size="11" font-weight="700">Se pasan datos</text>
+
+            <polygon points="145,170 95,332 195,332" fill="url(#beamBlue)" opacity="0.26"/>
+            <polygon points="300,162 245,334 355,334" fill="url(#beamGreen)" opacity="0.24"/>
+
+            <g class="float-slow">
+              <ellipse cx="145" cy="92" rx="46" ry="52" fill="url(#balloonGrad)" stroke="#bae6fd" stroke-width="2"/>
+              <path d="M145 40 C122 65 122 118 145 144" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5"/>
+              <path d="M145 40 C168 65 168 118 145 144" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5"/>
+              <line x1="130" y1="141" x2="138" y2="164" stroke="#cbd5e1" stroke-width="1.5"/>
+              <line x1="160" y1="141" x2="152" y2="164" stroke="#cbd5e1" stroke-width="1.5"/>
+              <rect x="133" y="164" width="24" height="14" rx="4" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+              <rect x="122" y="167" width="10" height="8" rx="1.5" fill="#fbbf24"/>
+              <rect x="158" y="167" width="10" height="8" rx="1.5" fill="#fbbf24"/>
+            </g>
+
+            <g class="float-drone">
+              <rect x="235" y="138" width="130" height="10" rx="5" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
+              <rect x="246" y="140" width="44" height="6" rx="2" fill="#38bdf8" opacity="0.85"/>
+              <rect x="310" y="140" width="44" height="6" rx="2" fill="#38bdf8" opacity="0.85"/>
+              <rect x="294" y="135" width="12" height="22" rx="5" fill="#e2e8f0"/>
+              <rect x="286" y="154" width="28" height="4" rx="2" fill="#34d399"/>
+              <circle cx="268" cy="143" r="4" fill="#fbbf24"/>
+              <circle cx="332" cy="143" r="4" fill="#fbbf24"/>
+            </g>
+
+            <circle cx="145" cy="330" r="6" fill="#38bdf8"/>
+            <text x="112" y="352" fill="var(--text)" font-size="11" font-weight="600">Pueblo Rural</text>
+            <circle cx="300" cy="332" r="6" fill="#34d399"/>
+            <text x="266" y="354" fill="var(--text)" font-size="11" font-weight="600">Emergencia</text>
+
+            <defs>
+              <linearGradient id="balloonGrad" x1="100" y1="40" x2="190" y2="145" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#e0f2fe"/>
+                <stop offset="0.55" stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#0369a1"/>
+              </linearGradient>
+              <linearGradient id="earthGrad" x1="20" y1="330" x2="400" y2="330" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#34d399"/>
+              </linearGradient>
+              <linearGradient id="earthFill" x1="210" y1="300" x2="210" y2="400" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0ea5e9"/>
+                <stop offset="1" stop-color="#020617"/>
+              </linearGradient>
+              <linearGradient id="beamBlue" x1="145" y1="170" x2="145" y2="332" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="beamGreen" x1="300" y1="162" x2="300" y2="334" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#34d399"/>
+                <stop offset="1" stop-color="#34d399" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: ÍNDICE -->
+    <section class="slide" data-title="Índice" data-section="Índice">
+      <div class="slide-inner">
+        <span class="eyebrow">🗺️ Guía del Trabajo · 9 Diapositivas</span>
+        <h2>Índice: ¿Qué vamos a ver?</h2>
+        <p class="lead" style="margin-bottom: 20px;">
+          Un recorrido sencillo en 4 partes (haz clic en cualquier tarjeta para ir directo).
+        </p>
+
+        <div class="grid-3">
+          <div class="card index-card" onclick="goToSlide(2)">
+            <div class="index-num"><span>1 · DESCRIPCIÓN</span><span class="index-tag">Diap. 3 y 4</span></div>
+            <h3>¿Qué es y dónde vuela?</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
+              Entendemos la idea con ejemplos fáciles: por qué vuelan más alto que los aviones pero mucho más cerca que un satélite.
+            </p>
+          </div>
+
+          <div class="card index-card" onclick="goToSlide(4)">
+            <div class="index-num"><span>2 · APLICACIÓN</span><span class="index-tag">Diap. 5</span></div>
+            <h3>¿Para qué sirve en la vida real?</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
+              Dar internet a pueblos aislados, ayudar tras terremotos o huracanes, detectar incendios y cubrir eventos.
+            </p>
+          </div>
+
+          <div class="card index-card" onclick="goToSlide(5)">
+            <div class="index-num"><span>3 · PRÁCTICA (CASOS)</span><span class="index-tag">Diap. 6</span></div>
+            <h3>Proyectos reales en el cielo</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
+              Historias reales: los globos de Google que salvaron la señal en Puerto Rico y drones que vuelan 2 meses seguidos.
+            </p>
+          </div>
+
+          <div class="card index-card" onclick="goToSlide(6)">
+            <div class="index-num"><span>3 · PRÁCTICA (JUEGO)</span><span class="index-tag">Diap. 7</span></div>
+            <h3>Simulador interactivo</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
+              ¡Pon a prueba la teoría! Coloca globos y drones en un mapa para llevar internet a pueblos sin conexión.
+            </p>
+          </div>
+
+          <div class="card index-card" onclick="goToSlide(7)">
+            <div class="index-num"><span>4 · FUTURO</span><span class="index-tag">Diap. 8</span></div>
+            <h3>¿Qué pasará en unos años?</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
+              Móviles que se conectan solos al cielo, pilotos automáticos con IA, mejores baterías solares y retos por resolver.
+            </p>
+          </div>
+
+          <div class="card index-card" onclick="goToSlide(8)">
+            <div class="index-num"><span>5 · CONCLUSIÓN</span><span class="index-tag">Diap. 9</span></div>
+            <h3>Resumen y Quiz rápido</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
+              Tabla fácil para comparar antenas, globos y satélites, más 3 preguntas tipo juego para toda la clase.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: DESCRIPCIÓN I -->
+    <section class="slide" data-title="Descripción: ¿Qué es?" data-section="Descripción">
+      <div class="slide-inner">
+        <span class="eyebrow">📘 Parte 1: Descripción</span>
+        <h2>¿Qué es el Internet desde el Cielo?</h2>
+        <p class="lead" style="margin-bottom: 16px;">
+          Imagina una <strong>antena de móvil normal</strong>, pero en vez de estar clavada en el suelo, va colgada de un <strong>globo gigante o un dron solar</strong> a unos 20 km de altura (una zona tranquila del cielo llamada <em>estratósfera</em>).
+        </p>
+
+        <div class="atmo-layout">
+          <div class="card">
+            <h3 style="margin-bottom: 10px;">Pulsa en cada altura para comparar 👇</h3>
+            <div class="layer-stack" id="layer-stack">
+              <button class="layer-btn" data-layer="geo">
+                <div>
+                  <strong>🛰️ Satélites muy lejanos (de TV)</strong>
+                  <div style="font-size: 12.5px; color: var(--text-muted);">En el espacio profundo · Cubren continentes</div>
+                </div>
+                <span class="layer-alt">35,800 km</span>
+              </button>
+              <button class="layer-btn" data-layer="leo">
+                <div>
+                  <strong>☄️ Satélites cercanos (ej. Starlink)</strong>
+                  <div style="font-size: 12.5px; color: var(--text-muted);">Necesitan cohete y antena especial en tu techo</div>
+                </div>
+                <span class="layer-alt">~550 km</span>
+              </button>
+              <button class="layer-btn selected" data-layer="haps">
+                <div>
+                  <strong>🎈✈️ Globos y Drones de Internet</strong>
+                  <div style="font-size: 12.5px; color: var(--text-muted);">Por encima de las nubes · ¡Directo a tu móvil!</div>
+                </div>
+                <span class="layer-alt">18 – 22 km</span>
+              </button>
+              <button class="layer-btn" data-layer="plane">
+                <div>
+                  <strong>🛫 Aviones de pasajeros y Nubes</strong>
+                  <div style="font-size: 12.5px; color: var(--text-muted);">Donde llueve, hay viento fuerte y turbulencias</div>
+                </div>
+                <span class="layer-alt">0 – 12 km</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+              <span class="badge" id="layer-badge">La altura perfecta (18 – 22 km)</span>
+              <h3 id="layer-title" style="font-size: 1.35rem; margin-top: 12px;">El lugar ideal: sin nubes ni aviones</h3>
+              <p id="layer-desc" style="font-size: 14px; color: var(--text-muted); line-height: 1.6; margin-top: 8px;">
+                Vuelan al doble de altura que un avión comercial, así que nunca chocan ni sufren tormentas. Como están 25 veces más cerca que un satélite, la señal llega con fuerza a cualquier móvil normal.
+              </p>
+            </div>
+
+            <div class="stat-row">
+              <div class="stat-box">
+                <div class="stat-label">Velocidad de respuesta (retraso)</div>
+                <div class="stat-val" id="layer-latency" style="color: var(--accent);">¡Instantánea! (~5 ms)</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Zona que cubre</div>
+                <div class="stat-val" id="layer-cov" style="color: var(--primary);">Toda una provincia</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">¿Cómo sube?</div>
+                <div class="stat-val" id="layer-launch">Sin cohete</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">¿Se puede reparar?</div>
+                <div class="stat-val" id="layer-maint">Sí, aterriza</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: DESCRIPCIÓN II -->
+    <section class="slide" data-title="Descripción: ¿Cómo funcionan?" data-section="Descripción">
+      <div class="slide-inner">
+        <span class="eyebrow">⚙️ Parte 1: Descripción por dentro</span>
+        <h2>¿Cómo son y cómo aguantan ahí arriba?</h2>
+        <p class="lead" style="margin-bottom: 14px;">
+          Hay dos tipos principales de vehículos. Elige uno y toca sus 4 partes para ver qué hace cada pieza.
+        </p>
+
+        <div class="tab-bar">
+          <button class="tab-btn active" id="tab-balloon" onclick="selectVehicle('balloon')">🎈 Globo gigante (flota con helio)</button>
+          <button class="tab-btn" id="tab-drone" onclick="selectVehicle('drone')">✈️ Dron solar (vuela con alas)</button>
+        </div>
+
+        <div class="grid-2" style="align-items: center;">
+          <div class="card" style="display: grid; place-items: center; min-height: 300px;">
+            <div id="vehicle-svg-container" style="width: 100%; max-width: 420px;"></div>
+          </div>
+          <div class="hotspot-list" id="hotspot-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: APLICACIÓN -->
+    <section class="slide" data-title="Aplicación" data-section="Aplicación">
+      <div class="slide-inner">
+        <span class="eyebrow">🌍 Parte 2: Aplicación</span>
+        <h2>¿Para qué se usan en la vida real?</h2>
+        <p class="lead" style="margin-bottom: 16px;">
+          Toca cada tarjeta para descubrir cómo ayudan estos vehículos en situaciones cotidianas o de emergencia.
+        </p>
+
+        <div class="grid-4" style="margin-bottom: 16px;" id="app-cards">
+          <div class="card app-card active" onclick="selectApp(0, this)">
+            <div>
+              <div class="app-icon">🏔️</div>
+              <h3>Pueblos sin cobertura</h3>
+              <p style="font-size: 13px; color: var(--text-muted);">Montañas, selvas o islas donde no hay cables.</p>
+            </div>
+            <span style="font-size: 12px; color: var(--primary); font-weight: 700; margin-top: 10px;">Ver ejemplo →</span>
+          </div>
+
+          <div class="card app-card" onclick="selectApp(1, this)">
+            <div>
+              <div class="app-icon">🚨</div>
+              <h3>Desastres naturales</h3>
+              <p style="font-size: 13px; color: var(--text-muted);">Cuando un huracán o terremoto tumba las antenas.</p>
+            </div>
+            <span style="font-size: 12px; color: var(--primary); font-weight: 700; margin-top: 10px;">Ver ejemplo →</span>
+          </div>
+
+          <div class="card app-card" onclick="selectApp(2, this)">
+            <div>
+              <div class="app-icon">🔥</div>
+              <h3>Vigilar incendios</h3>
+              <p style="font-size: 13px; color: var(--text-muted);">Cámaras que ven humo o calor desde el cielo.</p>
+            </div>
+            <span style="font-size: 12px; color: var(--primary); font-weight: 700; margin-top: 10px;">Ver ejemplo →</span>
+          </div>
+
+          <div class="card app-card" onclick="selectApp(3, this)">
+            <div>
+              <div class="app-icon">🎪</div>
+              <h3>Eventos y barcos</h3>
+              <p style="font-size: 13px; color: var(--text-muted);">Internet temporal donde de repente hay mucha gente.</p>
+            </div>
+            <span style="font-size: 12px; color: var(--primary); font-weight: 700; margin-top: 10px;">Ver ejemplo →</span>
+          </div>
+        </div>
+
+        <div class="card" id="app-detail" style="display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between;">
+          <div style="flex: 1; min-width: 260px;">
+            <span class="badge" id="app-badge">1. Cerrar la brecha digital</span>
+            <h3 id="app-title" style="font-size: 1.25rem; margin-top: 8px;">Llevar internet donde poner cables es imposible</h3>
+            <p id="app-text" style="font-size: 14px; color: var(--text-muted); line-height: 1.55; margin-top: 6px;">
+              En muchas zonas rurales cuesta millones cavar zanjas para fibra óptica. Un solo globo o dron en el cielo da cobertura 4G/5G a escuelas, hospitales y casas de toda la comarca sin obras.
+            </p>
+          </div>
+          <div class="stat-box" style="min-width: 210px;">
+            <div class="stat-label">Alcance aproximado</div>
+            <div class="stat-val" id="app-metric" style="color: var(--accent);">1 globo = ~200 antenas</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;" id="app-sub">Cubre miles de kilómetros cuadrados</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: PRÁCTICA I (CASOS REALES) -->
+    <section class="slide" data-title="Práctica: Casos Reales" data-section="Práctica">
+      <div class="slide-inner">
+        <span class="eyebrow">🔬 Parte 3: Práctica (Ejemplos Reales)</span>
+        <h2>¿Esto existe de verdad? Sí, mira estos casos</h2>
+        <p class="lead" style="margin-bottom: 16px;">
+          No es ciencia ficción: varias empresas ya han volado estos aparatos y conectado a miles de personas reales.
+        </p>
+
+        <div class="case-pill-bar">
+          <button class="case-pill active" onclick="selectCase('loon', this)">🎈 Project Loon (Google)</button>
+          <button class="case-pill" onclick="selectCase('zephyr', this)">✈️ Zephyr (Airbus)</button>
+          <button class="case-pill" onclick="selectCase('sceye', this)">🛸 Dirigible Sceye</button>
+          <button class="case-pill" onclick="selectCase('phasa', this)">🛡️ PHASA-35 (Reino Unido)</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <span class="badge" id="case-era">2013 – 2021 · El primero que lo logró</span>
+            <h3 id="case-name" style="font-size: 1.45rem; margin-top: 10px;">Project Loon (de Google)</h3>
+            <p id="case-summary" style="font-size: 14px; color: var(--text-muted); line-height: 1.6; margin-top: 8px;">
+              En 2017 un huracán dejó sin señal a casi todo Puerto Rico. Google lanzó globos que dieron internet móvil a más de 200,000 personas para que pudieran avisar a sus familias. También funcionó en Kenia y Perú.
+            </p>
+            <div class="tip-box">
+              <strong>💡 ¿Por qué cerró en 2021?</strong> <span id="case-lesson">Porque los globos iban empujados por el viento y se movían de sitio; hacían falta demasiados globos para cubrir siempre la misma ciudad.</span>
+            </div>
+          </div>
+
+          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <h3>Resumen rápido del proyecto</h3>
+            <div class="stat-row" style="margin-top: 10px;">
+              <div class="stat-box">
+                <div class="stat-label">¿Qué volaba?</div>
+                <div class="stat-val" id="case-type" style="font-size: 0.95rem;">Globo sin motor</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Altura</div>
+                <div class="stat-val" id="case-alt" style="color: var(--primary);">18 – 20 km</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Mayor logro</div>
+                <div class="stat-val" id="case-record" style="color: var(--accent); font-size: 0.95rem;">200,000 personas</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Hoy en día</div>
+                <div class="stat-val" id="case-status" style="font-size: 0.95rem;">Abrió el camino</div>
+              </div>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); margin-top: 14px;" id="case-extra">
+              ✨ Dato curioso: subía o bajaba de altura para «cazar» corrientes de aire que lo llevaran adonde quería.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: PRÁCTICA II (SIMULADOR INTERACTIVO) -->
+    <section class="slide" data-title="Práctica: Simulador" data-section="Práctica">
+      <div class="slide-inner">
+        <span class="eyebrow">🎮 Parte 3: Práctica Interactiva</span>
+        <h2>¡Pruébalo tú! Conecta esta región sin internet</h2>
+        <p class="lead" style="margin-bottom: 12px;">
+          <strong>Instrucciones:</strong> Haz clic en el cielo del dibujo para colocar hasta <strong>3 globos o drones</strong>. Mira cómo los puntos rojos en tierra pasan a verde cuando les llega la señal.
+        </p>
+
+        <div class="sim-wrap">
+          <div class="card" style="padding: 16px;">
+            <div class="control-group">
+              <label>1. ¿Qué quieres lanzar?</label>
+              <div class="seg-btns">
+                <button class="seg-btn active" id="sim-type-balloon" onclick="setSimType('balloon')">🎈 Globo</button>
+                <button class="seg-btn" id="sim-type-drone" onclick="setSimType('drone')">✈️ Dron Solar</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label>2. Elige la situación</label>
+              <div class="seg-btns">
+                <button class="seg-btn active" id="sim-scen-rural" onclick="setSimScenario('rural')">🏔️ Pueblos lejos</button>
+                <button class="seg-btn" id="sim-scen-disaster" onclick="setSimScenario('disaster')">🌊 Huracán</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label><span>3. Altura (más alto = más área)</span><span id="sim-alt-val" style="color: var(--primary); font-family: var(--font-mono);">20 km</span></label>
+              <input type="range" id="sim-alt" min="17" max="23" value="20" step="1" oninput="updateSimParams()" />
+            </div>
+
+            <div class="control-group">
+              <label><span>4. Fuerza del viento</span><span id="sim-wind-val" style="color: var(--amber); font-family: var(--font-mono);">18 km/h</span></label>
+              <input type="range" id="sim-wind" min="0" max="60" value="18" step="2" oninput="updateSimParams()" />
+            </div>
+
+            <div class="control-group">
+              <label>5. Hora del día (energía)</label>
+              <div class="seg-btns">
+                <button class="seg-btn active" id="sim-day" onclick="setSimTime('day')">☀️ Día (Sol)</button>
+                <button class="seg-btn" id="sim-night" onclick="setSimTime('night')">🌙 Noche (Batería)</button>
+              </div>
+            </div>
+
+            <div class="stat-row" style="margin-top: 8px;">
+              <div class="stat-box" style="padding: 8px 10px;">
+                <div class="stat-label">Gente con internet</div>
+                <div class="stat-val" id="sim-cov-pct" style="color: var(--accent);">0%</div>
+              </div>
+              <div class="stat-box" style="padding: 8px 10px;">
+                <div class="stat-label">Retraso de señal</div>
+                <div class="stat-val" id="sim-lat-val">-- ms</div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; margin-top: 10px;">
+              <button class="btn btn-primary" style="flex: 1; padding: 8px 10px; font-size: 12.5px;" onclick="autoDeploySim()">✨ Colocar automático</button>
+              <button class="btn btn-ghost" style="padding: 8px 12px; font-size: 12.5px;" onclick="clearSimNodes()">Borrar</button>
+            </div>
+          </div>
+
+          <div class="sim-canvas-box">
+            <canvas id="sim-canvas"></canvas>
+            <div class="sim-hint">
+              <span id="sim-status-text">👆 Haz clic en el cielo para poner un aparato (0/3)</span>
+              <span style="color: #34d399; font-family: var(--font-mono);" id="sim-energy-text">☀️ 100%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: FUTURO -->
+    <section class="slide" data-title="Futuro" data-section="Futuro">
+      <div class="slide-inner">
+        <span class="eyebrow">🚀 Parte 4: Futuro</span>
+        <h2>¿Qué nos espera en los próximos 10 años?</h2>
+        <p class="lead" style="margin-bottom: 18px;">
+          El objetivo es que nunca más aparezca «Sin servicio» en tu móvil, estés donde estés.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="color: var(--primary);">📱 1. Tu móvil se conectará solo al cielo</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.55;">
+              Cuando salgas de la ciudad y no haya antenas cerca, el teléfono buscará automáticamente un dron o globo arriba y seguirás usando WhatsApp o llamadas sin hacer nada.
+            </p>
+          </div>
+
+          <div class="card">
+            <h3 style="color: var(--accent);">🤖 2. Pilotos automáticos inteligentes</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.55;">
+              La Inteligencia Artificial ayudará a que grupos de drones y globos esquiven vientos fuertes y trabajen en equipo pasándose internet entre ellos con rayos láser.
+            </p>
+          </div>
+
+          <div class="card">
+            <h3 style="color: var(--amber);">☀️ 3. Mejores paneles solares y baterías</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.55;">
+              Con baterías más ligeras y resistentes al frío extremo (-60 °C), los drones podrán volar durante meses seguidos sin bajar a recargar.
+            </p>
+          </div>
+
+          <div class="card">
+            <h3 style="color: var(--rose);">🚧 4. Problemas que aún hay que resolver</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.55;">
+              Poner de acuerdo a los países sobre los permisos de vuelo, evitar que las señales choquen entre sí y competir en precio con satélites como Starlink.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: CONCLUSIÓN Y QUIZ -->
+    <section class="slide" data-title="Conclusión y Quiz" data-section="Conclusión">
+      <div class="slide-inner">
+        <span class="eyebrow">✅ Conclusión</span>
+        <h2>En resumen + Juego final para la clase</h2>
+
+        <div class="grid-2" style="margin-top: 14px; align-items: start;">
+          <div class="card">
+            <h3>Comparación súper fácil</h3>
+            <div style="overflow-x: auto; margin-top: 10px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>Antena de calle</th>
+                    <th style="color: var(--primary);">Globo / Dron</th>
+                    <th>Satélite</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Altura</strong></td>
+                    <td>Un edificio</td>
+                    <td style="color: var(--primary); font-weight: 700;">20 km (cielo alto)</td>
+                    <td>550+ km (espacio)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>¿Va rápido?</strong></td>
+                    <td>Sí (muy rápido)</td>
+                    <td style="color: var(--accent); font-weight: 700;">Sí (casi instantáneo)</td>
+                    <td>Algo de retraso</td>
+                  </tr>
+                  <tr>
+                    <td><strong>¿Se instala rápido?</strong></td>
+                    <td>Meses de obras</td>
+                    <td style="color: var(--primary); font-weight: 700;">En horas / días</td>
+                    <td>Necesita cohete</td>
+                  </tr>
+                  <tr>
+                    <td><strong>¿Vale tu móvil?</strong></td>
+                    <td>Sí</td>
+                    <td style="color: var(--accent); font-weight: 700;">Sí, sin cambiar nada</td>
+                    <td>Suele pedir antena</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="tip-box">
+              <strong>Idea final:</strong> No sustituyen a las antenas ni a los satélites; son el <strong>comodín rápido y ecológico</strong> para salvar vidas en emergencias y llevar internet a todo el mundo.
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <h3>🎯 ¿Cuánto habéis aprendido? (Quiz)</h3>
+              <span class="badge" id="quiz-score">0 / 3</span>
+            </div>
+            <p id="quiz-q" style="font-size: 14px; font-weight: 700; margin-top: 10px;"></p>
+            <div id="quiz-opts"></div>
+            <p id="quiz-feedback" style="font-size: 13px; margin-top: 10px; color: var(--text-muted); min-height: 18px;"></p>
+            <div style="display: flex; justify-content: flex-end; margin-top: 8px;">
+              <button class="btn btn-ghost" id="quiz-next" style="padding: 7px 14px; font-size: 12.5px; display: none;" onclick="nextQuiz()">Siguiente pregunta →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="hud-bottom" aria-label="Navegación de diapositivas">
+    <button class="nav-arrow" id="btn-prev" title="Anterior (Flecha izquierda)">←</button>
+    <div class="dots" id="nav-dots"></div>
+    <button class="nav-arrow" id="btn-next" title="Siguiente (Flecha derecha o Espacio)">→</button>
+  </nav>
+
+  <div class="drawer-backdrop" id="overview-modal" onclick="if(event.target===this) toggleOverview(false)">
+    <div class="drawer-panel">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <h3>Todas las diapositivas (9)</h3>
+        <button class="icon-btn" onclick="toggleOverview(false)">✕ Cerrar</button>
+      </div>
+      <div class="grid-3" id="overview-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    let currentSlide = 0;
+
+    const hudSection = document.getElementById('hud-section');
+    const hudCounter = document.getElementById('hud-counter');
+    const progressFill = document.getElementById('progress-fill');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    const navDots = document.getElementById('nav-dots');
+
+    const todayEl = document.getElementById('today-date');
+    if (todayEl) {
+      const now = new Date();
+      todayEl.textContent = now.toLocaleDateString('es-ES', { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+
+    const overviewGrid = document.getElementById('overview-grid');
+    slides.forEach((s, idx) => {
+      const dot = document.createElement('button');
+      dot.className = 'dot' + (idx === 0 ? ' active' : '');
+      dot.title = `${idx + 1}. ${s.dataset.title}`;
+      dot.onclick = () => goToSlide(idx);
+      navDots.appendChild(dot);
+
+      const ovCard = document.createElement('div');
+      ovCard.className = 'card index-card';
+      ovCard.style.padding = '14px';
+      ovCard.innerHTML = `
+        <div class="index-num"><span>Diap. ${idx + 1}</span><span class="index-tag">${s.dataset.section}</span></div>
+        <div style="font-weight: 700; font-size: 14px;">${s.dataset.title}</div>
+      `;
+      ovCard.onclick = () => { goToSlide(idx); toggleOverview(false); };
+      overviewGrid.appendChild(ovCard);
+    });
+
+    function goToSlide(index) {
+      if (index < 0 || index >= slides.length) return;
+      slides[currentSlide].classList.remove('active');
+      navDots.children[currentSlide].classList.remove('active');
+
+      currentSlide = index;
+      slides[currentSlide].classList.add('active');
+      slides[currentSlide].scrollTop = 0;
+      navDots.children[currentSlide].classList.add('active');
+
+      hudSection.textContent = slides[currentSlide].dataset.section;
+      hudCounter.textContent = `${String(currentSlide + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+      progressFill.style.width = `${((currentSlide + 1) / slides.length) * 100}%`;
+
+      btnPrev.disabled = currentSlide === 0;
+      btnNext.disabled = currentSlide === slides.length - 1;
+
+      if (currentSlide === 6) resizeSimCanvas();
+    }
+
+    btnPrev.onclick = () => goToSlide(currentSlide - 1);
+    btnNext.onclick = () => goToSlide(currentSlide + 1);
+
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement && document.activeElement.getAttribute('contenteditable') === 'true') return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && e.target.tagName !== 'BUTTON')) {
+        e.preventDefault();
+        goToSlide(currentSlide + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goToSlide(currentSlide - 1);
+      } else if (e.key >= '1' && e.key <= '9') {
+        goToSlide(Number(e.key) - 1);
+      } else if (e.key.toLowerCase() === 'f') {
+        toggleFullscreen();
+      } else if (e.key === 'Escape') {
+        toggleOverview(false);
+      }
+    });
+
+    let touchStartX = 0;
+    document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+      if (e.target.id === 'sim-canvas' || e.target.type === 'range') return;
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      if (dx < -60) goToSlide(currentSlide + 1);
+      if (dx > 60) goToSlide(currentSlide - 1);
+    }, { passive: true });
+
+    document.getElementById('btn-theme').onclick = () => {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      document.getElementById('theme-label').textContent = next === 'dark' ? 'Modo Día' : 'Modo Noche';
+      document.getElementById('btn-theme').firstChild.textContent = next === 'dark' ? '☀️ ' : '🌙 ';
+    };
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    }
+    document.getElementById('btn-fullscreen').onclick = toggleFullscreen;
+
+    function toggleOverview(force) {
+      const modal = document.getElementById('overview-modal');
+      const show = typeof force === 'boolean' ? force : !modal.classList.contains('open');
+      modal.classList.toggle('open', show);
+    }
+    document.getElementById('btn-overview').onclick = () => toggleOverview();
+
+    const skyCanvas = document.getElementById('sky-canvas');
+    const skyCtx = skyCanvas.getContext('2d');
+    const stars = Array.from({ length: 75 }, () => ({
+      x: Math.random(), y: Math.random() * 0.72, r: Math.random() * 1.6 + 0.4,
+      a: Math.random() * 0.7 + 0.2, speed: Math.random() * 0.004 + 0.002
+    }));
+
+    function resizeSky() {
+      skyCanvas.width = window.innerWidth;
+      skyCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeSky);
+    resizeSky();
+
+    let tick = 0;
+    function drawSky() {
+      tick += 1;
+      skyCtx.clearRect(0, 0, skyCanvas.width, skyCanvas.height);
+      if (document.documentElement.getAttribute('data-theme') === 'dark') {
+        stars.forEach((st) => {
+          const alpha = st.a * (0.65 + 0.35 * Math.sin(tick * st.speed * 10));
+          skyCtx.fillStyle = `rgba(226, 232, 240, ${alpha})`;
+          skyCtx.beginPath();
+          skyCtx.arc(st.x * skyCanvas.width, st.y * skyCanvas.height, st.r, 0, Math.PI * 2);
+          skyCtx.fill();
+        });
+      }
+      requestAnimationFrame(drawSky);
+    }
+    drawSky();
+
+    const layersData = {
+      geo: {
+        badge: 'Satélites muy lejanos (35,800 km)',
+        title: 'Llegan muy lejos, pero la señal tarda en ir y volver',
+        desc: 'Como están lejísimos en el espacio, la señal tarda más de medio segundo en subir y bajar. Para ver la tele vale, pero en una videollamada o juego online se nota mucho el retraso.',
+        latency: 'Lenta (~600 ms)', cov: 'Casi medio planeta', launch: 'Cohete enorme', maint: 'No se puede reparar'
+      },
+      leo: {
+        badge: 'Satélites cercanos como Starlink (~550 km)',
+        title: 'Rápidos, pero hay que lanzar miles en cohetes',
+        desc: 'Dan muy buen internet en casi cualquier rincón, aunque lanzar tantos satélites es carísimo y normalmente necesitas comprar una antena blanca especial para recibir la señal.',
+        latency: 'Buena (25 – 50 ms)', cov: 'Un país grande', launch: 'Cohete espacial', maint: 'Se quema al caer'
+      },
+      haps: {
+        badge: 'La altura perfecta (18 – 22 km)',
+        title: 'El lugar ideal: sin nubes ni aviones',
+        desc: 'Vuelan al doble de altura que un avión comercial, así que nunca chocan ni sufren tormentas. Como están 25 veces más cerca que un satélite, la señal llega con fuerza a cualquier móvil normal.',
+        latency: '¡Instantánea! (~5 ms)', cov: 'Toda una provincia', launch: 'Sin cohete', maint: 'Sí, aterriza'
+      },
+      plane: {
+        badge: 'Zona de aviones y lluvia (0 – 12 km)',
+        title: 'Demasiado viento, nubes y tráfico aéreo',
+        desc: 'Aquí hay tormentas, rayos y miles de aviones volando. Un globo o dron solar no podría quedarse quieto dando señal porque el mal tiempo lo dañaría.',
+        latency: 'Inmediata (torres)', cov: 'Solo unos pocos km', launch: 'Pista / Obra en suelo', maint: 'Fácil en tierra'
+      }
+    };
+
+    document.getElementById('layer-stack').addEventListener('click', (e) => {
+      const btn = e.target.closest('.layer-btn');
+      if (!btn) return;
+      document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      const d = layersData[btn.dataset.layer];
+      document.getElementById('layer-badge').textContent = d.badge;
+      document.getElementById('layer-title').textContent = d.title;
+      document.getElementById('layer-desc').textContent = d.desc;
+      document.getElementById('layer-latency').textContent = d.latency;
+      document.getElementById('layer-cov').textContent = d.cov;
+      document.getElementById('layer-launch').textContent = d.launch;
+      document.getElementById('layer-maint').textContent = d.maint;
+    });
+
+    const vehicleSpecs = {
+      balloon: {
+        svg: `
+          <svg viewBox="0 0 360 280" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="180" cy="100" rx="76" ry="70" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="2.5"/>
+            <ellipse cx="180" cy="112" rx="45" ry="30" fill="rgba(251,191,36,0.18)" stroke="#fbbf24" stroke-dasharray="4 4" stroke-width="1.5"/>
+            <text x="180" y="75" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">Gas Helio (para flotar)</text>
+            <text x="180" y="116" text-anchor="middle" fill="var(--amber)" font-size="10.5" font-weight="700">Bolsa de aire (sube/baja)</text>
+            <line x1="156" y1="166" x2="168" y2="205" stroke="#94a3b8" stroke-width="2"/>
+            <line x1="204" y1="166" x2="192" y2="205" stroke="#94a3b8" stroke-width="2"/>
+            <rect x="155" y="205" width="50" height="24" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="2"/>
+            <rect x="115" y="210" width="36" height="14" rx="2" fill="#fbbf24"/>
+            <rect x="209" y="210" width="36" height="14" rx="2" fill="#fbbf24"/>
+            <circle cx="180" cy="242" r="7" fill="#38bdf8"/>
+            <path d="M162 252 Q180 264 198 252" stroke="#38bdf8" stroke-width="2" fill="none"/>
+            <path d="M150 262 Q180 278 210 262" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.6"/>
+          </svg>
+        `,
+        hotspots: [
+          { icon: '🎈', title: '1. Globo súper resistente', text: 'Está hecho de un plástico especial muy fino que aguanta el sol fuerte y temperaturas de -60 °C (más frío que el Polo Norte).' },
+          { icon: '💨', title: '2. ¿Cómo se mueve sin volante?', text: 'Mete o saca aire de una bolsa interna para subir o bajar de altura, buscando corrientes de viento que vayan hacia donde quiere ir (como un velero en el cielo).' },
+          { icon: '☀️', title: '3. Placas solares y baterías', text: 'De día recoge luz del sol para cargar sus baterías y así seguir dando internet toda la noche.' },
+          { icon: '📡', title: '4. La caja de internet (el "router")', text: 'Cuelga debajo del globo. Recibe internet desde tierra o desde otro globo vecino y lo reparte como señal 4G/5G a los móviles.' }
+        ]
+      },
+      drone: {
+        svg: `
+          <svg viewBox="0 0 360 280" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="28" y="110" width="304" height="22" rx="11" fill="#0f172a" stroke="#34d399" stroke-width="2.5"/>
+            <rect x="44" y="114" width="110" height="14" rx="3" fill="#38bdf8" opacity="0.85"/>
+            <rect x="206" y="114" width="110" height="14" rx="3" fill="#38bdf8" opacity="0.85"/>
+            <rect x="168" y="96" width="24" height="62" rx="10" fill="#e2e8f0"/>
+            <rect x="148" y="152" width="64" height="10" rx="5" fill="#34d399"/>
+            <circle cx="105" cy="121" r="7" fill="#fbbf24"/>
+            <circle cx="255" cy="121" r="7" fill="#fbbf24"/>
+            <circle cx="180" cy="176" r="7" fill="#38bdf8"/>
+            <path d="M160 190 Q180 205 200 190" stroke="#38bdf8" stroke-width="2" fill="none"/>
+            <path d="M145 205 Q180 225 215 205" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.6"/>
+            <text x="180" y="84" text-anchor="middle" fill="var(--primary)" font-size="11.5" font-weight="700">Alas largas (~25 metros) y súper ligeras</text>
+          </svg>
+        `,
+        hotspots: [
+          { icon: '🪶', title: '1. Enorme pero más ligero que una moto', text: 'Sus alas miden unos 25 metros de ancho (como un avión pequeño), pero pesa solo unos 75 kg para poder planear fácilmente.' },
+          { icon: '☀️', title: '2. Alas llenas de placas solares', text: 'Como vuela por encima de las nubes, siempre le da el sol directo durante el día y nunca se queda sin energía.' },
+          { icon: '🔋', title: '3. Baterías para volar de noche', text: 'Almacena la electricidad sobrante del día para mantener encendidas sus hélices y la antena hasta el amanecer.' },
+          { icon: '🎯', title: '4. Da vueltas sobre el mismo sitio', text: 'A diferencia del globo, tiene hélices y timón, así que puede quedarse volando en círculos exactamente encima de una ciudad.' }
+        ]
+      }
+    };
+
+    function selectVehicle(type) {
+      document.getElementById('tab-balloon').classList.toggle('active', type === 'balloon');
+      document.getElementById('tab-drone').classList.toggle('active', type === 'drone');
+      const spec = vehicleSpecs[type];
+      document.getElementById('vehicle-svg-container').innerHTML = spec.svg;
+
+      const list = document.getElementById('hotspot-list');
+      list.innerHTML = '';
+      spec.hotspots.forEach((h, i) => {
+        const div = document.createElement('div');
+        div.className = 'hotspot-item' + (i === 0 ? ' active' : '');
+        div.innerHTML = `<strong>${h.icon} ${h.title}</strong><p>${h.text}</p>`;
+        div.onclick = () => {
+          list.querySelectorAll('.hotspot-item').forEach(el => el.classList.remove('active'));
+          div.classList.add('active');
+        };
+        list.appendChild(div);
+      });
+    }
+    selectVehicle('balloon');
+
+    const appsData = [
+      {
+        badge: '1. Cerrar la brecha digital',
+        title: 'Llevar internet donde poner cables es imposible',
+        text: 'En muchas zonas rurales cuesta millones cavar zanjas para fibra óptica. Un solo globo o dron en el cielo da cobertura 4G/5G a escuelas, hospitales y casas de toda la comarca sin obras.',
+        metric: '1 globo = ~200 antenas', sub: 'Cubre miles de kilómetros cuadrados'
+      },
+      {
+        badge: '2. Salvar vidas en emergencias',
+        title: 'Tener cobertura en horas cuando todo se rompe',
+        text: 'Después de un terremoto, incendio o huracán, las antenas del suelo se quedan sin luz o se caen. Mandar un dron solar permite que bomberos, médicos y vecinos vuelvan a comunicarse el mismo día.',
+        metric: 'En menos de 24 h', sub: 'Despliegue rápido de rescate'
+      },
+      {
+        badge: '3. Cuidar bosques y mares',
+        title: 'Detectar incendios antes de que crezcan',
+        text: 'Como se quedan quietos arriba y ven con mucha más nitidez que un satélite, sus cámaras térmicas descubren humo o fuego en minutos y ayudan a vigilar la deforestación.',
+        metric: 'Vigilancia 24 horas', sub: 'Imagen mucho más clara que un satélite'
+      },
+      {
+        badge: '4. Cobertura temporal bajo demanda',
+        title: 'Internet extra donde haga falta por unos días',
+        text: 'Sirven para dar señal en festivales en mitad del campo, expediciones científicas o rutas de barcos, y luego se aterrizan y se reutilizan en otro sitio.',
+        metric: '100% reutilizable', sub: 'Se mueve a otro país cuando acaba'
+      }
+    ];
+
+    function selectApp(idx, el) {
+      document.querySelectorAll('#app-cards .app-card').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      const a = appsData[idx];
+      document.getElementById('app-badge').textContent = a.badge;
+      document.getElementById('app-title').textContent = a.title;
+      document.getElementById('app-text').textContent = a.text;
+      document.getElementById('app-metric').textContent = a.metric;
+      document.getElementById('app-sub').textContent = a.sub;
+    }
+
+    const casesData = {
+      loon: {
+        era: '2013 – 2021 · El primero que lo logró', name: 'Project Loon (de Google)',
+        summary: 'En 2017 un huracán dejó sin señal a casi todo Puerto Rico. Google lanzó globos que dieron internet móvil a más de 200,000 personas para que pudieran avisar a sus familias. También funcionó en Kenia y Perú.',
+        lesson: 'Porque los globos iban empujados por el viento y se movían de sitio; hacían falta demasiados globos para cubrir siempre la misma ciudad.',
+        type: 'Globo sin motor', alt: '18 – 20 km', record: '200,000 personas', status: 'Abrió el camino',
+        extra: '✨ Dato curioso: subía o bajaba de altura para «cazar» corrientes de aire que lo llevaran adonde quería.'
+      },
+      zephyr: {
+        era: 'Actualidad · Récord del mundo', name: 'Zephyr (de Airbus / AALTO)',
+        summary: 'Es un avión solar sin piloto que vuela a 20 km de altura. Logró estar volando 67 días y noches seguidos sin aterrizar ni una sola vez, y ya hace pruebas desde Kenia para dar 4G/5G directo a móviles.',
+        lesson: 'Como sí tiene hélices y puede girar, no se escapa con el viento: se queda sobre la misma región todo el tiempo necesario.',
+        type: 'Dron solar con alas', alt: '20 – 21 km', record: '67 días sin parar', status: 'Pruebas reales',
+        extra: '✨ Dato curioso: es tan ligero que lo lanzan al aire varias personas sujetándolo con las manos, ¡sin pista de aterrizaje!'
+      },
+      sceye: {
+        era: 'Actualidad · Dirigible gigante', name: 'Dirigible Sceye (Estados Unidos)',
+        summary: 'En lugar de un globo redondo o un avión, usa un dirigible alargado lleno de helio con motores y paneles solares pegados por encima. Ya ha demostrado quedarse quieto sobre una zona durante días.',
+        lesson: 'Al ser un dirigible grande, puede cargar antenas más potentes y cámaras para vigilar el clima y dar internet a la vez.',
+        type: 'Dirigible con motor', alt: '~19 – 20 km', record: '+12 días quieto', status: 'En pruebas activas',
+        extra: '✨ Dato curioso: realizó un viaje de prueba cruzando miles de kilómetros desde Nuevo México hasta la costa de Brasil.'
+      },
+      phasa: {
+        era: 'Actualidad · Emergencias y defensa', name: 'PHASA-35 (Reino Unido)',
+        summary: 'Un dron solar enorme (35 metros de ala a ala) pensado para despegar rápido cuando hay una catástrofe, vigilar fronteras o dar comunicaciones de rescate.',
+        lesson: 'Muchos países están creando los suyos propios para no depender solo de satélites extranjeros.',
+        type: 'Dron solar (35 m)', alt: '> 20 km', record: 'Varios días seguidos', status: 'Listo para misiones',
+        extra: '✨ Dato curioso: está diseñado para montarse y salir volando en pocos días si ocurre una emergencia.'
+      }
+    };
+
+    function selectCase(key, btn) {
+      document.querySelectorAll('.case-pill').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      const c = casesData[key];
+      document.getElementById('case-era').textContent = c.era;
+      document.getElementById('case-name').textContent = c.name;
+      document.getElementById('case-summary').textContent = c.summary;
+      document.getElementById('case-lesson').textContent = c.lesson;
+      document.getElementById('case-type').textContent = c.type;
+      document.getElementById('case-alt').textContent = c.alt;
+      document.getElementById('case-record').textContent = c.record;
+      document.getElementById('case-status').textContent = c.status;
+      document.getElementById('case-extra').textContent = c.extra;
+    }
+
+    const simCanvas = document.getElementById('sim-canvas');
+    const simCtx = simCanvas.getContext('2d');
+    let simState = { type: 'balloon', scenario: 'rural', alt: 20, wind: 18, time: 'day', nodes: [], energy: 100 };
+
+    const groundTargets = {
+      rural: [
+        { x: 0.16, y: 0.86, label: 'Pueblo Norte', pop: 25 },
+        { x: 0.44, y: 0.89, label: 'Valle Sur', pop: 30 },
+        { x: 0.68, y: 0.85, label: 'Colegio Rural', pop: 20 },
+        { x: 0.87, y: 0.88, label: 'Costa', pop: 25 }
+      ],
+      disaster: [
+        { x: 0.18, y: 0.87, label: 'Hospital', pop: 30 },
+        { x: 0.43, y: 0.88, label: 'Zona Inundada', pop: 25 },
+        { x: 0.66, y: 0.86, label: 'Refugio', pop: 25 },
+        { x: 0.86, y: 0.87, label: 'Bomberos', pop: 20 }
+      ]
+    };
+
+    function resizeSimCanvas() {
+      const rect = simCanvas.parentElement.getBoundingClientRect();
+      if (rect.width > 0) {
+        simCanvas.width = rect.width;
+        simCanvas.height = Math.max(360, rect.height);
+      }
+    }
+    window.addEventListener('resize', resizeSimCanvas);
+
+    function setSimType(t) {
+      simState.type = t;
+      document.getElementById('sim-type-balloon').classList.toggle('active', t === 'balloon');
+      document.getElementById('sim-type-drone').classList.toggle('active', t === 'drone');
+    }
+
+    function setSimScenario(s) {
+      simState.scenario = s;
+      document.getElementById('sim-scen-rural').classList.toggle('active', s === 'rural');
+      document.getElementById('sim-scen-disaster').classList.toggle('active', s === 'disaster');
+    }
+
+    function setSimTime(tm) {
+      simState.time = tm;
+      document.getElementById('sim-day').classList.toggle('active', tm === 'day');
+      document.getElementById('sim-night').classList.toggle('active', tm === 'night');
+    }
+
+    function updateSimParams() {
+      simState.alt = Number(document.getElementById('sim-alt').value);
+      simState.wind = Number(document.getElementById('sim-wind').value);
+      document.getElementById('sim-alt-val').textContent = `${simState.alt} km`;
+      document.getElementById('sim-wind-val').textContent = `${simState.wind} km/h`;
+    }
+
+    function clearSimNodes() { simState.nodes = []; updateSimStats(); }
+
+    function autoDeploySim() {
+      simState.nodes = [
+        { x: 0.23, y: 0.30, type: simState.type },
+        { x: 0.55, y: 0.27, type: 'drone' },
+        { x: 0.82, y: 0.31, type: simState.type }
+      ];
+      updateSimStats();
+    }
+
+    simCanvas.addEventListener('click', (e) => {
+      const rect = simCanvas.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = Math.min(0.52, Math.max(0.14, (e.clientY - rect.top) / rect.height));
+      if (simState.nodes.length >= 3) simState.nodes.shift();
+      simState.nodes.push({ x: nx, y: ny, type: simState.type });
+      updateSimStats();
+    });
+
+    function updateSimStats() {
+      const targets = groundTargets[simState.scenario];
+      const covRadiusNorm = 0.16 + (simState.alt - 17) * 0.022;
+      let coveredPop = 0;
+      targets.forEach(t => {
+        if (simState.nodes.some(n => Math.abs(n.x - t.x) <= covRadiusNorm)) coveredPop += t.pop;
+      });
+      document.getElementById('sim-cov-pct').textContent = `${coveredPop}%`;
+      const lat = simState.nodes.length ? (Math.round(simState.alt * 0.35 + (simState.nodes.length > 1 ? 1 : 0)) + ' ms') : '-- ms';
+      document.getElementById('sim-lat-val').textContent = lat;
+      document.getElementById('sim-status-text').textContent = simState.nodes.length === 0
+        ? '👆 Haz clic en el cielo para poner un aparato (0/3)'
+        : `✅ ${simState.nodes.length}/3 en el cielo · ${coveredPop === 100 ? '¡Todos conectados!' : 'Pon otro para cubrir más'}`;
+    }
+
+    function renderSim() {
+      if (currentSlide === 6 && simCanvas.width > 0) {
+        const w = simCanvas.width, h = simCanvas.height;
+
+        const grad = simCtx.createLinearGradient(0, 0, 0, h);
+        if (simState.time === 'day') {
+          grad.addColorStop(0, '#0b1d45'); grad.addColorStop(0.55, '#1d4ed8'); grad.addColorStop(1, '#60a5fa');
+        } else {
+          grad.addColorStop(0, '#030712'); grad.addColorStop(0.6, '#0f172a'); grad.addColorStop(1, '#1e293b');
+        }
+        simCtx.fillStyle = grad;
+        simCtx.fillRect(0, 0, w, h);
+
+        if (simState.time === 'day') {
+          simCtx.fillStyle = 'rgba(251, 191, 36, 0.9)';
+          simCtx.beginPath(); simCtx.arc(w * 0.88, h * 0.14, 22, 0, Math.PI * 2); simCtx.fill();
+          simState.energy = Math.min(100, simState.energy + 0.08);
+        } else {
+          simCtx.fillStyle = '#e2e8f0';
+          simCtx.beginPath(); simCtx.arc(w * 0.88, h * 0.14, 16, 0, Math.PI * 2); simCtx.fill();
+          simState.energy = Math.max(22, simState.energy - 0.04);
+        }
+        document.getElementById('sim-energy-text').textContent =
+          (simState.time === 'day' ? '☀️ Cargando ' : '🔋 Batería ') + `${Math.round(simState.energy)}%`;
+
+        const stratY = h * (0.45 - (simState.alt - 17) * 0.025);
+        simCtx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+        simCtx.setLineDash([6, 6]);
+        simCtx.beginPath(); simCtx.moveTo(0, stratY); simCtx.lineTo(w, stratY); simCtx.stroke();
+        simCtx.setLineDash([]);
+        simCtx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        simCtx.font = '11px sans-serif';
+        simCtx.fillText(`Altura: ${simState.alt} km (sin nubes)`, 12, stratY - 6);
+
+        simCtx.fillStyle = simState.scenario === 'rural' ? '#14532d' : '#1e3a5f';
+        simCtx.beginPath();
+        simCtx.moveTo(0, h); simCtx.lineTo(0, h * 0.82);
+        simCtx.quadraticCurveTo(w * 0.25, h * 0.74, w * 0.5, h * 0.82);
+        simCtx.quadraticCurveTo(w * 0.75, h * 0.88, w, h * 0.78);
+        simCtx.lineTo(w, h); simCtx.closePath(); simCtx.fill();
+
+        const covRadiusNorm = 0.16 + (simState.alt - 17) * 0.022;
+        simState.nodes.forEach((n, idx) => {
+          const driftFactor = n.type === 'balloon' ? 0.000018 : 0.000004;
+          n.x += simState.wind * driftFactor * Math.sin(tick * 0.02 + idx);
+          n.x = Math.max(0.08, Math.min(0.92, n.x));
+          n.y = 0.22 + (23 - simState.alt) * 0.028 + Math.sin(tick * 0.04 + idx) * 0.008;
+        });
+
+        for (let i = 0; i < simState.nodes.length - 1; i++) {
+          const a = simState.nodes[i], b = simState.nodes[i + 1];
+          simCtx.strokeStyle = '#34d399'; simCtx.lineWidth = 2; simCtx.setLineDash([5, 4]);
+          simCtx.beginPath(); simCtx.moveTo(a.x * w, a.y * h); simCtx.lineTo(b.x * w, b.y * h); simCtx.stroke();
+          simCtx.setLineDash([]);
+        }
+
+        simState.nodes.forEach((n) => {
+          const cx = n.x * w, cy = n.y * h, radPx = covRadiusNorm * w;
+          const coneGrad = simCtx.createLinearGradient(cx, cy, cx, h * 0.88);
+          coneGrad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+          coneGrad.addColorStop(1, 'rgba(56, 189, 248, 0.05)');
+          simCtx.fillStyle = coneGrad;
+          simCtx.beginPath();
+          simCtx.moveTo(cx, cy + 10); simCtx.lineTo(cx - radPx, h * 0.88); simCtx.lineTo(cx + radPx, h * 0.88);
+          simCtx.closePath(); simCtx.fill();
+
+          if (n.type === 'balloon') {
+            simCtx.fillStyle = '#38bdf8';
+            simCtx.beginPath(); simCtx.arc(cx, cy - 8, 12, 0, Math.PI * 2); simCtx.fill();
+            simCtx.strokeStyle = '#e0f2fe'; simCtx.lineWidth = 1.5; simCtx.stroke();
+            simCtx.fillStyle = '#0f172a'; simCtx.fillRect(cx - 6, cy + 7, 12, 6);
+          } else {
+            simCtx.strokeStyle = '#34d399'; simCtx.lineWidth = 4;
+            simCtx.beginPath(); simCtx.moveTo(cx - 18, cy); simCtx.lineTo(cx + 18, cy); simCtx.stroke();
+            simCtx.fillStyle = '#fbbf24'; simCtx.fillRect(cx - 3, cy - 6, 6, 12);
+          }
+        });
+
+        const targets = groundTargets[simState.scenario];
+        targets.forEach((t) => {
+          const tx = t.x * w, ty = t.y * h;
+          const connected = simState.nodes.some(n => Math.abs(n.x - t.x) <= covRadiusNorm);
+          simCtx.fillStyle = connected ? '#34d399' : '#fb7185';
+          simCtx.beginPath(); simCtx.arc(tx, ty, 6, 0, Math.PI * 2); simCtx.fill();
+          simCtx.fillStyle = '#f8fafc'; simCtx.font = 'bold 11px sans-serif'; simCtx.textAlign = 'center';
+          simCtx.fillText(t.label, tx, ty - 11); simCtx.textAlign = 'left';
+        });
+
+        updateSimStats();
+      }
+      requestAnimationFrame(renderSim);
+    }
+    renderSim();
+
+    const quizData = [
+      {
+        q: '1. ¿Por qué estos globos y drones vuelan a unos 20 km de altura?',
+        opts: ['A) Para estar debajo de las nubes', 'B) Porque ahí no hay tormentas ni aviones, y están cerca de la Tierra', 'C) Porque llegan hasta la Luna'],
+        ans: 1,
+        fb: '¡Exacto! A 20 km vuelan tranquilos por encima del mal tiempo y suficientemente cerca para dar buena señal al móvil.'
+      },
+      {
+        q: '2. ¿Con qué energía funcionan para aguantar semanas o meses sin bajar?',
+        opts: ['A) Gasolina de avión', 'B) Cables largos enchufados al suelo', 'C) Placas solares de día y baterías de noche'],
+        ans: 2,
+        fb: '¡Correcto! Al estar encima de las nubes siempre reciben luz solar directa.'
+      },
+      {
+        q: '3. ¿Necesitas comprar un móvil especial para conectarte a ellos?',
+        opts: ['A) No, funciona con cualquier smartphone 4G o 5G normal', 'B) Sí, hace falta una parabólica gigante', 'C) Solo funciona en ordenadores'],
+        ans: 0,
+        fb: '¡Muy bien! Esa es su mayor ventaja: funcionan como una antena de telefonía normal, pero en el cielo.'
+      }
+    ];
+
+    let qIdx = 0, qScore = 0, qAnswered = false;
+
+    function renderQuiz() {
+      qAnswered = false;
+      const item = quizData[qIdx];
+      document.getElementById('quiz-q').textContent = item.q;
+      document.getElementById('quiz-feedback').textContent = '';
+      document.getElementById('quiz-next').style.display = 'none';
+      const optsEl = document.getElementById('quiz-opts');
+      optsEl.innerHTML = '';
+
+      item.opts.forEach((txt, i) => {
+        const b = document.createElement('button');
+        b.className = 'quiz-opt';
+        b.textContent = txt;
+        b.onclick = () => {
+          if (qAnswered) return;
+          qAnswered = true;
+          const all = optsEl.querySelectorAll('.quiz-opt');
+          all.forEach((btn, bi) => {
+            btn.disabled = true;
+            if (bi === item.ans) btn.classList.add('correct');
+          });
+          if (i === item.ans) {
+            qScore++;
+            document.getElementById('quiz-feedback').style.color = 'var(--accent)';
+            document.getElementById('quiz-feedback').textContent = item.fb;
+          } else {
+            b.classList.add('wrong');
+            document.getElementById('quiz-feedback').style.color = 'var(--rose)';
+            document.getElementById('quiz-feedback').textContent = 'Casi... ' + item.fb;
+          }
+          document.getElementById('quiz-score').textContent = `${qScore} / ${quizData.length}`;
+          const nextBtn = document.getElementById('quiz-next');
+          nextBtn.style.display = 'inline-flex';
+          nextBtn.textContent = qIdx < quizData.length - 1 ? 'Siguiente pregunta →' : 'Volver a jugar ↻';
+        };
+        optsEl.appendChild(b);
+      });
+    }
+
+    function nextQuiz() {
+      if (qIdx < quizData.length - 1) qIdx++;
+      else { qIdx = 0; qScore = 0; document.getElementById('quiz-score').textContent = `0 / ${quizData.length}`; }
+      renderQuiz();
+    }
+    renderQuiz();
+  </script>
+</body>
+</html>
